@@ -34,11 +34,12 @@ Manual equivalent, in this order:
 dotnet build "src/<Name>/<Name>.csproj" -c Release
 dotnet run --project "src/<Name>.Tests/<Name>.Tests.csproj" --no-build
 dotnet format "src/<Name>/<Name>.csproj" --verify-no-changes
-glasswork-preview --assembly "src/<Name>.Previews/bin/Release/<Name>.Previews.dll" --compare "src/<Name>.Previews/goldens" --warp
+glasswork-preview --assembly "src/<Name>.Previews/bin/Release/<Name>.Previews.dll" --compare "src/<Name>.Previews/goldens" --out "artifacts/previews/<Name>" --warp
 ```
 
 - Use `dotnet run`, not `dotnet test` (VSTest cannot open its handle in this sandbox).
 - Scope `dotnet format` to the project; unscoped it rewrites the whole tree.
+- `--out` is mandatory with `--compare`; without it the tool exits 2 (bad arguments) and renders nothing.
 - `check.ps1 -Base templates/new-plugin` validates the template itself.
 
 ## Rules that bite
