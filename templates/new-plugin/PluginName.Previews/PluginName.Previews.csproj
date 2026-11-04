@@ -8,10 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The golden harness's contract (see Directory.Build.props). -->
+    <ProjectReference Include="$(PreviewContractProject)" />
     <ProjectReference Include="..\PluginName\PluginName.csproj" />
-    <Reference Include="TerraFX.Interop.Windows">
-      <HintPath>$(DalamudLibPath)TerraFX.Interop.Windows.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
   </ItemGroup>
 </Project>

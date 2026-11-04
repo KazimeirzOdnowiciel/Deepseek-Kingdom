@@ -32,4 +32,13 @@
     <NoWarn>$(NoWarn);CA1031</NoWarn>
   </PropertyGroup>
 
+  <!--
+    The previews contract, referenced by every src/<Name>.Previews project. It is resolved from this
+    file's directory so the same reference works in templates/new-plugin/PluginName.Previews and in a
+    generated src/<Name>.Previews after scripts/new-plugin.ps1 copies the tree.
+  -->
+  <PropertyGroup>
+    <PreviewContractProject>$(MSBuildThisFileDirectory)tools/preview/Preview.Contract/Preview.Contract.csproj</PreviewContractProject>
+  </PropertyGroup>
+
 </Project>

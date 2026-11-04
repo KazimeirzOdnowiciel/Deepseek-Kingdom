@@ -7,14 +7,18 @@
 
 param(
     [Parameter(Mandatory = $true)]
-    [string] $Name
+    [string] $Name,
+
+    # Where the plugin's three projects live, relative to the repository root. The template is laid
+    # out exactly like a plugin, so -Base templates/new-plugin re-renders its golden too.
+    [string] $Base = 'src'
 )
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
-$previews = Join-Path $root "src/$Name.Previews/$Name.Previews.csproj"
-$goldens = Join-Path $root "src/$Name.Previews/goldens"
-$dll = Join-Path $root "src/$Name.Previews/bin/Release/$Name.Previews.dll"
+$previews = Join-Path $root "$Base/$Name.Previews/$Name.Previews.csproj"
+$goldens = Join-Path $root "$Base/$Name.Previews/goldens"
+$dll = Join-Path $root "$Base/$Name.Previews/bin/Release/$Name.Previews.dll"
 
 if (-not (Test-Path $previews)) {
     Write-Host "no previews project at $previews"
@@ -32,17 +36,12 @@ if (-not (Test-Path $dll)) {
     exit 1
 }
 
-$toolArgs = @('--assembly', $dll, '--compare', $goldens, '--update', '--warp')
+$hostProject = Join-Path $root "tools/preview/PreviewHost/PreviewHost.csproj"
 
-# Same resolution as check.ps1: the repository pins the tool, and where a local manifest restore is
-# refused (a Windows mark-of-the-web on dotnet-tools.json) the global install is used instead.
-$globalTool = Join-Path $env:USERPROFILE '.dotnet/tools/glasswork-preview.exe'
-if (Test-Path $globalTool) {
-    & $globalTool @toolArgs
-}
-else {
-    & dotnet glasswork-preview @toolArgs
-}
+# --update writes the renders over the goldens instead of comparing them. Same renderer the gate
+# uses, so what you look at here is byte-for-byte what check.ps1 will compare next time.
+& dotnet run --project $hostProject -c Release --nologo -- `
+    --assembly $dll --compare $goldens --update
 
 if ($LASTEXITCODE -eq 0) {
     Write-Host ""

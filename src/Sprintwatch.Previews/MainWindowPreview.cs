@@ -1,8 +1,8 @@
 using System;
 using System.Numerics;
-using Glasswork;
-using Glasswork.Backend.Preview;
+using Preview.Contract;
 using Sprintwatch.Services;
+using Sprintwatch.UI;
 using Sprintwatch.Views;
 
 namespace Sprintwatch.Previews;
@@ -38,12 +38,12 @@ public sealed class MainWindowPreview : IPreviewScreen
     /// </summary>
     public Vector2 WindowSize => new(460f, 800f);
 
-    /// <summary>The Look the plugin sets on its host, so the golden shows what users see.</summary>
-    public Look Look { get; } = Look.Eorzea();
-
-    public ReadOnlySpan<PreviewInput> Script => [];
-
-    public void Draw() => SprintwatchView.Draw(in readout, in Commands);
+    public void Draw()
+    {
+        Kit.PushTheme(22f);
+        SprintwatchView.Draw(in readout, in Commands);
+        Kit.PopTheme();
+    }
 
     private static void NoOp()
     {

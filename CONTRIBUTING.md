@@ -74,29 +74,33 @@ user's configuration.
 every subcommand.** `"Opens the window"` is not a help message. Unknown subcommands print an error
 and a suggestion, they do not silently do nothing.
 
-**N9 — UI comes from Glasswork, not raw ImGui or inline literals.** Widgets are `Gw.*`; colour is a
-`Look` token read from `host.Look`, never a literal `Vector4`; a window's pane is
-`host.DrawWindowBackground(...)`, with `ImGuiWindowFlags.NoBackground` and a `WindowRounding` push
-matching the radius. Where no `Gw` equivalent exists, plain ImGui is fine — but do not paint your own
-control backgrounds or hand-pick colours. Changing `host.Look` must restyle the whole plugin.
+**N9 — UI comes from the kit in `UI/`, not inline literals.** Widgets are `Kit.*`; colour is a
+`KitTheme` token, never a literal `Vector4` inside a window or a view; a window's pane is
+`PaintPane()` on the kit's window base, with `ImGuiWindowFlags.NoBackground` and a `WindowRounding`
+push matching the radius. Where no `Kit` helper exists, plain ImGui is fine — but do not paint your
+own control backgrounds or hand-pick colours. Changing `KitTheme` must restyle the whole plugin.
+
+The kit is a handful of files copied into every plugin (`UI/Kit.cs`, `KitTheme.cs`, `KitEnums.cs`,
+`KitWindow.cs`): a thin layer over Dalamud's own ImGui binding with no package behind it, so a
+plugin's zip is its own assembly and an API bump is the only thing that can break the drawing code.
 
 **N10 — One plugin per `src/<Name>/` folder, one sibling `src/<Name>.Tests/`.** The tests project is
 never nested inside the plugin folder: the SDK's default `**/*.cs` glob would compile test sources
 into the plugin assembly.
 
-**N11 — The Glasswork host outlives every window and is disposed last.** `Host.BeginFrame()` is the
-first call in `UiBuilder.Draw`, `Host.EndFrame()` the last, and in `Dispose()` the `Draw`
-subscription is removed **before** `Host.Dispose()`. A glass callback recorded after the layer is
-gone faults the client. The renderer falls back to a flat fill when the device is not ready or the
-GPU budget is spent, so no code may assume glass actually rendered.
+**N11 — A window derives from `KitWindow` and implements `DrawBody()`, never `Draw()`.** The base
+class exists so the style push and pop cannot be unbalanced: it pushes the theme's colours and
+rounding in `PreDraw`, pops the same counts in `PostDraw`, paints the pane, and owns the one override
+of `Window.Draw` — which is also where the body's exception is caught and logged on the transition
+(N4). `UiBuilder.Draw` subscribes once and draws the window system; nothing else wraps the frame.
 
 Two traps this rule has already caught in real code:
 
-- `Host.EndFrame()` belongs in a `finally`. A window that throws must not leave the frame the host
-  began open forever.
+- The push and pop counts are constants on `KitWindow`. An imbalance trips an ImGui assertion and
+  restyles every window drawn after it, including other plugins'.
 - `Window.OnOpen` and `OnClose` are invoked from `WindowSystem.Draw`, **outside** the guard around
   `Window.Draw`. A config write there goes through `Plugin.SaveConfigSafe`, never a bare `Save()`:
-  an exception in the save aborts the whole draw pass and skips `EndFrame`.
+  an exception in the save aborts the whole draw pass.
 
 ## API level
 
@@ -127,8 +131,8 @@ smell: extract the decision from the effect.
 **T2 — Do not claim in-game verification.** No test can run FFXIV, drive the game, or observe a sound
 playing; in-game behaviour is verified by the human against a written checklist. Window *appearance*
 is the one exception — it is rendered headless and compared with a golden (`T6`), so a layout
-regression fails the gate. That still proves nothing about whether the glass refracts, whether a
-control does what its label says in the client, or whether the plugin survives a duty.
+regression fails the gate. That still proves nothing about whether a control does what its label
+says in the client, or whether the plugin survives a duty.
 
 **T3 — The deterministic gate for a plugin is exactly this, in this order:**
 
@@ -136,8 +140,11 @@ control does what its label says in the client, or whether the plugin survives a
 dotnet build "src/<Name>/<Name>.csproj" -c Release        # warnings are errors
 dotnet run --project "src/<Name>.Tests/<Name>.Tests.csproj" --no-build
 dotnet format "src/<Name>/<Name>.csproj" --verify-no-changes
-glasswork-preview --assembly "src/<Name>.Previews/bin/Release/<Name>.Previews.dll" `
-                  --compare "src/<Name>.Previews/goldens" --warp
+dotnet format "src/<Name>.Tests/<Name>.Tests.csproj" --verify-no-changes
+dotnet format "src/<Name>.Previews/<Name>.Previews.csproj" --verify-no-changes
+dotnet run --project "tools/preview/PreviewHost/PreviewHost.csproj" -c Release -- `
+    --assembly "src/<Name>.Previews/bin/Release/<Name>.Previews.dll" `
+    --compare "src/<Name>.Previews/goldens" --out "artifacts/previews/<Name>"
 ```
 
 or `powershell -File scripts/check.ps1 -Name <Name>`, which runs all four and reports structured
@@ -149,10 +156,15 @@ project as an executable with `dotnet run --project … --no-build`. On a normal
 GitHub Actions, `dotnet test` is fine.
 
 **T5 — Always scope `dotnet format` to the project being changed.** Run from the repository root
-without a project argument it will reformat every plugin in the tree.
+without a project argument it will reformat every plugin in the tree. Scoped means *each* project the
+plugin ships: the plugin, its tests and its previews. `check.ps1` formats all three, so formatting
+that only the tests project needs cannot slip through.
 
 **T6 — A plugin with a previews project keeps its goldens committed and current.** `src/<Name>.Previews`
-renders the main view headless on WARP and compares it with `goldens/<Name>.png`. When a UI change is
+implements `Preview.Contract.IPreviewScreen`, and `tools/preview/PreviewHost` renders it into a PNG and
+compares it with `goldens/<Name>.png`. The renderer drives Dalamud's own ImGui binding off-screen and
+rasterises the draw data in software, so a golden needs no GPU, no driver and no game — the same
+input draws the same pixels on any machine. When a UI change is
 intended, re-render with `--update`, **look at the image**, and commit the new golden in the same
 commit as the change. Never re-render to turn a red gate green without looking at what moved — the
 red diff is the review.
@@ -162,7 +174,7 @@ only its state object, so it can be drawn with fixed sample data and no game. A 
 a service or the wall clock breaks the golden's determinism (`T7`).
 
 **T7 — A view draws from its state and nothing else.** No service, no `DateTime.Now`, no file reads,
-no machine-dependent formatting inside `Views/`. Read time from `Frame.Time`, numbers from the state
+no machine-dependent formatting inside `Views/`. Read time from `Kit.Time`, numbers from the state
 object. Anything else makes the golden differ between runs for reasons that are not the layout.
 
 ## Style
@@ -258,5 +270,5 @@ an unrelated change.
 
 MIT — see [`LICENSE`](LICENSE). By contributing you agree your contributions are licensed the same
 way. Every published package also carries `LICENSE` and
-[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) inside its zip, because it bundles Glasswork's MIT
-assemblies and their notice has to travel with them (`P5`).
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) inside its zip: the file records what is bundled
+and why, and packaging refuses a plugin without it (`P5`).

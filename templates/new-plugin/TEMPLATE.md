@@ -10,19 +10,27 @@ Renaming it to a different plugin and changing one button label made the gate fa
 
 ## Instantiate
 
-For a plugin called `FooBar`, copy **three** projects. All three are siblings under `src/` — the tests
-project is never nested inside the plugin folder, because the SDK's default `**/*.cs` glob would then
-compile test sources into the plugin.
+One command, from the repository root:
 
 ```powershell
-$Name = 'FooBar'
-Copy-Item -Recurse templates/new-plugin/PluginName         "src/$Name"
-Copy-Item -Recurse templates/new-plugin/PluginName.Tests    "src/$Name.Tests"
-Copy-Item -Recurse templates/new-plugin/PluginName.Previews  "src/$Name.Previews"
-Remove-Item "src/$Name/bin","src/$Name/obj","src/$Name.Tests/bin","src/$Name.Tests/obj","src/$Name.Previews/bin","src/$Name.Previews/obj" -Recurse -ErrorAction SilentlyContinue
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\new-plugin.ps1 -Name FooBar
 ```
 
-Then rename. Every occurrence, and nothing else:
+It copies the three projects (siblings under `src/`, never nested — the SDK would compile test
+sources into the plugin), renames every token, re-renders the golden and runs the gate before it
+returns. The success line is
+`{"plugin":"FooBar","golden":"rendered","gate":"passed","ok":true}`.
+
+Arguments worth knowing: `-DisplayName "Foo Bar"` (defaults to the name split into words),
+`-Punchline`, `-Description`, `-Tags`, `-Version 0.1.0.0`, `-SkipGate`, `-Force`. It refuses a name
+that is not a C# identifier or is a keyword, because the name becomes the InternalName.
+
+What it deliberately does not do: touch `build.ps1` (being in `src/` is not publishing), create
+`icons/<Name>.png` (a publishing step), or commit anything.
+
+### What it renames
+
+Every occurrence, and nothing else:
 
 | From | To |
 | --- | --- |
@@ -41,16 +49,12 @@ Then rename. Every occurrence, and nothing else:
 `FooBar` becomes the **InternalName** (from `AssemblyName`) and therefore the config folder, log
 tag and plugin identity. It cannot change after release.
 
-### Re-render the golden, once
+### Look at the golden it rendered
 
-The committed `goldens/main.png` is a render of the template's placeholder text. Renaming changes
-that text, so the golden no longer matches:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\render-goldens.ps1 -Name FooBar
-```
-
-Look at the PNG it writes, then commit it. From then on the golden is yours and the gate checks it.
+The committed `goldens/main.png` is a render of the template's placeholder text, and both the
+heading and the sample config path contain the name — so the command re-renders it rather than
+leaving the gate to fail on the first run. Look at the PNG, then commit it. From then on the golden
+is yours and the gate checks it.
 
 Do **not** add the new plugin to the `$plugins` list in `build.ps1` until it is ready to publish;
 until then it is simply unlisted.
@@ -64,6 +68,11 @@ src/FooBar/
 ├── Views/               draws from a state object, no service, no wall clock
 │   ├── MainView.cs
 │   └── MainViewState.cs
+├── UI/                  The widget kit: Kit.*, KitTheme, KitWindow (no package behind it)
+│   ├── Kit.cs
+│   ├── KitEnums.cs
+│   ├── KitTheme.cs
+│   └── KitWindow.cs
 ├── Windows/             ImGui window shell: flags, rounding, gathers state, applies results
 │   └── MainWindow.cs
 └── Services/            Dalamud-free logic the tests compile by path
@@ -74,42 +83,45 @@ came back. The view touches nothing from Dalamud. That split is not decoration: 
 `FooBar.Previews` draw the *same* view with fixed sample data, which is how a UI regression is caught
 without launching the game.
 
-## The UI is Glasswork, and that is not optional dressing
+## The UI is a small kit in `UI/`, and there is no package to install
 
-The template draws its windows with [Glasswork](https://github.com/XeldarAlz/FFXIV-Glasswork) (MIT,
-`0.1.0-beta.2`, API 15) instead of stock ImGui: real refracting glass behind the pane, `Gw` widgets
-in place of ImGui's controls, and a `Look` that restyles everything from one assignment.
+The template draws with Dalamud's own ImGui binding, through four files that are copied into the
+plugin and belong to it: `KitTheme` (the palette), `Kit` (the widgets), `KitEnums` (text roles,
+button styles, table flags) and `KitWindow` (the window shell). There is no UI dependency in the
+csproj, so a plugin's zip is its own assembly and the icon — nothing else ships.
 
-- `Plugin.cs` sets `Host.Look = Look.Eorzea()`. Other families: `Neutral`, `Liquid`, `Minimal`,
-  `HighContrast`, `Retro`, `Classic`, `ClearBlue/Grey/Green/Pink`, `Aurora`, `Catppuccin`, `Nord`,
-  each with a `Light` variant. `Look.FromBase16(...)` takes a scheme.
-- `Gw.Toggle/Slider/Button/Toast/BeginSection/BeginRow/BeginCard` keep ImGui's cursor flow and return
-  values, so a window converts one control at a time and still works at every step.
-- The second `Gw.BeginSection` argument is a **footer**, drawn at the bottom of the section — not a
-  subtitle. It is the right place for a hint, the wrong place for the section's title.
-- Windows use `ImGuiWindowFlags.NoBackground` + `host.DrawWindowBackground(radius, tint, isLight)`,
-  with a matching `ImGuiStyleVar.WindowRounding` pushed in `PreDraw` and popped in `PostDraw`.
+- Colour lives in `KitTheme` only. A window or a view never passes a literal `Vector4` to a widget
+  (N9); changing `KitTheme` restyles the whole plugin.
+- `Kit.Toggle/Slider/Button/Segmented/Toast/BeginSection/BeginRow/BeginCard/BeginTable` keep ImGui's
+  cursor flow and return values, so a control can be swapped for a plain ImGui call at any time.
+- The second `Kit.BeginSection` argument is a **tooltip**, shown when the caption is hovered. The
+  section's title is the first argument.
+- A window derives from `KitWindow` and implements `DrawBody()`: the base class pushes the theme's
+  colours and rounding in `PreDraw`, pops the same counts in `PostDraw`, paints the pane with
+  `PaintPane()`, and owns the one override of `Window.Draw` — including the exception guard (N4,
+  N11). It is created background-free because the kit paints it.
+- `Kit.Scale` is the UI scale to multiply pixel sizes by; `Kit.Committed` is a read-and-clear flag a
+  window uses to decide when to save the config once an edit finishes.
 
-Two build facts that bite: the four `PackageReference`s are a prerelease, so they are **pinned**; and
-the `TerraFX.Interop.Windows` `Reference` is **not optional** — the glass renderer compiles against
-the copy Dalamud ships, and `Private="false"` keeps that 28 MB file out of the plugin output. The
-four Glasswork assemblies add roughly 900 KB to the shipped zip.
+The kit is a starter, not a framework: when a plugin needs a control it does not have, add the
+helper to `Kit.cs` (colours from `KitTheme`, nothing else) rather than painting inside a window.
 
 ## The golden image
 
-`FooBar.Previews` builds an `IPreviewScreen` and `glasswork-preview` renders it headless on WARP —
-its own Direct3D 11 device, real ImGui, your Dalamud fonts — then compares it with
-`goldens/main.png`. `scripts/check.ps1` runs it as step 4, so a UI change that nobody meant fails the
-gate in CI, with the moved pixels highlighted in red under `artifacts/previews/`.
+`FooBar.Previews` implements `Preview.Contract.IPreviewScreen`, and `tools/preview/PreviewHost`
+renders it into a PNG and compares it with `goldens/main.png`. The renderer drives Dalamud's own
+ImGui binding off-screen and rasterises the draw data in software, so a golden needs no GPU, no
+driver and no game: the same sample data draws the same pixels on every machine. `scripts/check.ps1`
+runs it as step 4, so a UI change nobody meant fails the gate in CI and the render is uploaded from
+`artifacts/previews/`.
 
-What the golden covers: layout, spacing, typography, control states and the card panel — because the
-view draws a real `Gw.BeginCard()`. What it does not cover: the glass itself, which is the host's and
-never runs in the preview. So the golden will not catch "the pane stopped refracting", but it will
-catch "the button moved and now overlaps the label".
+What the golden covers: layout, spacing, typography and control states — the card panel included,
+because the view draws a real `Kit.BeginCard()`. What it does not cover: anything that only happens
+in the client, such as how the pane composites over the game. The golden catches "the button moved
+and now overlaps the label", not "the window does not open".
 
-The tool is pinned in `dotnet-tools.json`, so `dotnet tool restore` then
-`dotnet glasswork-preview …` works anywhere. If a local manifest restore is refused (Windows
-marks the file), install it globally once: `dotnet tool install --global Glasswork.Preview --prerelease`.
+To re-render deliberately, use `scripts/render-goldens.ps1 -Name FooBar` (it passes `--update`),
+**look at the PNGs**, and commit them with the change (T6).
 
 ## What to delete
 
@@ -136,8 +148,8 @@ outside `Services/` — they cannot be compiled into the test assembly.
 - The `try`/`catch` in every `Draw()` and around every game read.
 - `Configuration.CurrentVersion` / `Migrate()`.
 - The `###` stable id in window titles.
-- `Dispose()` unhooking every handler it subscribed, and calling `Host.Dispose()` after that.
-- The `Host.BeginFrame()` / `Host.EndFrame()` pair around `WindowSystem.Draw`.
-- The Glasswork `PackageReference`s and the `TerraFX.Interop.Windows` `Reference`.
+- `Dispose()` unhooking every handler it subscribed, before the window system is cleared.
+- The `KitWindow` base class: it is what keeps the style push and pop balanced.
+- `UI/` itself — a plugin that paints its own colours drifts away from the rest (N9).
 - The view/state split, or the previews project stops being able to draw the window.
 - `goldens/main.png`, unless you are replacing it with a deliberate re-render.

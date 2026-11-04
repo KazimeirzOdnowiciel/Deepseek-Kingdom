@@ -110,9 +110,9 @@ user's binaries.
 
 ## What the template gives you
 
-A working plugin on [Glasswork](https://github.com/XeldarAlz/FFXIV-Glasswork) (MIT, API 15): real
-refracting glass behind the pane, themed `Gw` widgets instead of stock ImGui controls, a `Look` that
-restyles everything from one assignment, `IPluginConfiguration` with a `Migrate()`, a `WindowSystem`
+A working plugin on Dalamud's own ImGui binding: a small widget kit in `UI/` (`Kit`, `KitTheme`,
+`KitWindow`) instead of a UI package, one palette that restyles every window, `IPluginConfiguration`
+with a `Migrate()`, a `WindowSystem`
 with stable `###` window ids, a slash command whose help enumerates its subcommands, a `Views/` body
 split from its `Windows/` shell so the preview can draw it, and a `Services/` folder whose contents the
 test project compiles **by path** — so a Dalamud type in "pure" logic fails the test build rather than
@@ -120,31 +120,33 @@ relying on a reviewer to notice.
 
 ## Seeing the UI without the game
 
-`src/<Name>.Previews` builds an `IPreviewScreen` that draws the main view with fixed sample data.
-`glasswork-preview` renders it headless on WARP — its own Direct3D 11 device, real ImGui, your
-Dalamud fonts — and compares it with `goldens/main.png`:
+`src/<Name>.Previews` implements `Preview.Contract.IPreviewScreen`, drawing the main view with fixed
+sample data. `tools/preview/PreviewHost` renders it into a PNG and compares that with
+`goldens/main.png`. The renderer drives Dalamud's own ImGui binding off-screen and rasterises the
+draw data in software — no GPU, no driver, no game:
 
 ```powershell
-dotnet tool restore
-dotnet glasswork-preview --assembly "src/FooBar.Previews/bin/Release/FooBar.Previews.dll" --compare "src/FooBar.Previews/goldens" --warp
+dotnet run --project tools/preview/PreviewHost/PreviewHost.csproj -c Release -- `
+    --assembly "src/FooBar.Previews/bin/Release/FooBar.Previews.dll" `
+    --compare "src/FooBar.Previews/goldens" --out "artifacts/previews/FooBar"
 ```
 
-`scripts/check.ps1` runs that as step 4, so a UI regression fails the gate in CI and the renders plus
-red-highlighted `.diff.png` files are uploaded as an artifact. Locally they land in
-`artifacts/previews/<Name>`.
+`scripts/check.ps1` runs that as step 4, so a UI regression fails the gate in CI and the renders are
+uploaded as an artifact. Locally they land in `artifacts/previews/<Name>`.
 
 What it covers is layout, spacing, typography, control states and the card panel. What it cannot cover
-is the glass itself, which only runs in the client — so "the pane stopped refracting" will not fail
-the golden, but "the button moved onto the label" will.
+is anything that only happens in the client — so "the window does not open" will not fail the golden,
+but "the button moved onto the label" will.
 
 ## Status
 
 - **This repository's own plugins are test plugins.** They are unpublished experiments that exist to
   prove the pipeline works; nothing here is offered as a product.
-- **Template** — builds with 0 warnings under `TreatWarningsAsErrors`, 6 unit tests pass, `dotnet format` is clean and its golden compares byte-identical. It is gated in CI alongside the plugins, so a broken scaffold cannot land unnoticed. Changing one button label was verified to fail the gate (`previews: mismatch`, exit 1).
-- **Gate** — `check.ps1` covers compile, tests, format and the UI golden. `check-all.ps1` runs it over every plugin **and** the template, and CI runs on changes to `src/`, `scripts/`, `templates/`, `dotnet-tools.json` and `build.ps1`.
+- **Template** — builds with 0 warnings under `TreatWarningsAsErrors`, 6 unit tests pass, `dotnet format` is clean and its golden compares byte-identical. It is gated in CI alongside the plugins, so a broken scaffold cannot land unnoticed. Changing one button label was verified to fail the gate (`previews: mismatch`, `ok: false`).
+- **Gate** — `check.ps1` covers compile, tests, format and the UI golden; `check-all.ps1` reports `{"targets":3,"failed":0,"ok":true}` for both plugins and the template. CI runs on changes to `src/`, `scripts/`, `templates/`, `tools/` and `build.ps1`.
 - **Published** — nothing. `repo.json` is `[]`, `dist/` is empty, and neither plugin is in `build.ps1`'s `$plugins` list.
-- **In the game** — TerritoryCard has run in the client; Sprintwatch has not.
+- **UI dependency** — none. Both plugins and the template draw through the in-repo `UI/` kit (`Kit`, `KitTheme`, `KitEnums`, `KitWindow`) over Dalamud's ImGui binding, so a plugin zip is its own assembly plus the icon. Glasswork was removed on 2026-11-04; `PluginRepo`'s Mountbook and SlotYield still use it.
+- **In the game** — TerritoryCard has run in the client; Sprintwatch has not. Neither has been re-checked in the client since the UI moved off Glasswork, so their appearance and behaviour there are unverified (T2).
 
 Not verified, and not verifiable here: anything else that needs the game running — whether a control
 does what its label says under real load, and whether behaviour holds through a duty or a cutscene.
@@ -152,5 +154,5 @@ does what its label says under real load, and whether behaviour holds through a 
 ## Licence
 
 MIT — see [`LICENSE`](LICENSE). Published packages carry `LICENSE` and
-[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) inside the zip, because they bundle Glasswork's
-MIT assemblies.
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) inside the zip: nothing third-party is bundled in a
+plugin today, and the notice records that.

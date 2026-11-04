@@ -1,6 +1,5 @@
 using Dalamud.Bindings.ImGui;
-using Glasswork;
-using Glasswork.Backend;
+using PluginName.UI;
 
 namespace PluginName.Views;
 
@@ -10,61 +9,65 @@ namespace PluginName.Views;
 /// <remarks>
 /// No Dalamud service is touched here, and no wall clock: a preview renders this with fixed sample
 /// data, so anything time- or machine-dependent would make the golden unstable. Read time from
-/// <c>Frame.Time</c> if the view ever needs it.
+/// <c>Kit.Time</c> if the view ever needs it.
 ///
-/// The body sits in a <c>Gw.BeginCard()</c> panel rather than straight on the window, which is what
+/// The body sits in a <c>Kit.BeginCard()</c> panel rather than straight on the window, which is what
 /// makes it readable both over the glass in game and over the preview's backdrop stand-in.
 /// </remarks>
 internal sealed class MainView
 {
     public void Draw(MainViewState state)
     {
-        if (Gw.BeginCard())
+        if (Kit.BeginCard())
         {
-            Gw.Heading("Plugin Name"u8);
+            Kit.Heading("Plugin Name");
 
-            if (Gw.BeginSection("Status"u8, "Everything here is safe to check while in a duty."u8))
+            if (Kit.BeginSection("Status", "Everything here is safe to check while in a duty."))
             {
-                Gw.BeginRow("Logged in"u8);
-                Gw.Text(state.LoggedIn ? "yes"u8 : "no"u8, TextRole.Body);
-                Gw.EndRow();
+                Kit.BeginRow("Logged in");
+                Kit.Text(state.LoggedIn ? "yes" : "no", TextRole.Body);
+                Kit.EndRow();
 
-                Gw.BeginRow("Enabled"u8, "Applies immediately"u8);
+                Kit.BeginRow("Enabled", "Applies immediately");
                 var enabled = state.Enabled;
-                Gw.Toggle(ref enabled, "##enabled"u8);
+                Kit.Toggle(ref enabled, "##enabled");
                 state.Enabled = enabled;
-                Gw.EndRow();
+                Kit.EndRow();
 
-                Gw.BeginRow("Volume"u8);
-                ImGui.SetNextItemWidth(170f * Frame.Scale);
-                var volume = state.Volume;
-                Gw.Slider(ref volume, 0f, 1f, "##volume"u8, 0.01f, "0%");
-                state.Volume = volume;
-                Gw.EndRow();
+                Kit.BeginRow("Volume");
+                ImGui.SetNextItemWidth(170f * Kit.Scale);
+
+                // The slider runs in percent because ImGui prints the value it is given: a 0..1
+                // slider formatted "%.0f%%" can only ever read 0% or 1%. The state keeps the
+                // fraction, so nothing persisted changes shape (N5).
+                var volumePercent = state.Volume * 100f;
+                Kit.Slider(ref volumePercent, 0f, 100f, "##volume", 1f, "%.0f%%");
+                state.Volume = volumePercent / 100f;
+                Kit.EndRow();
             }
 
-            Gw.EndSection();
+            Kit.EndSection();
 
-            if (Gw.BeginSection("Actions"u8))
+            if (Kit.BeginSection("Actions"))
             {
-                if (Gw.Button("Settings"u8))
+                if (Kit.Button("Settings"))
                 {
                     state.SettingsRequested = true;
                 }
 
-                if (Gw.Button("Probe item sheet"u8, ButtonStyle.Prominent))
+                if (Kit.Button("Probe item sheet", ButtonStyle.Prominent))
                 {
                     state.ProbeRequested = true;
                 }
             }
 
-            Gw.EndSection();
+            Kit.EndSection();
 
             ImGui.TextDisabled(state.ConfigPath);
         }
 
-        Gw.EndCard();
+        Kit.EndCard();
 
-        state.Committed = Gw.Committed;
+        state.Committed = Kit.Committed;
     }
 }

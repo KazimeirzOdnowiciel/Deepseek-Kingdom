@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The golden-image renderer: loads a plugin's previews assembly, drives Dalamud's ImGui binding
+    off-screen with no GPU and no game, rasterises the draw data in software and writes PNGs.
+
+    It is a plain console project on purpose. It must NOT reference Dalamud.NET.Sdk: that SDK marks
+    the output as a plugin, copies the whole Dalamud surface into bin/ and would let a preview render
+    accidentally load a second ImGui wrapper. One reference assembly and one native library, both
+    guarded, are all this needs.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>PreviewHost</RootNamespace>
+    <AssemblyName>PreviewHost</AssemblyName>
+    <PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>disable</ImplicitUsings>
+
+    <!--
+      The repository's strict block, spelled out instead of inherited. Directory.Build.props gates it on
+      <StrictConventions>true</StrictConventions>, but that file is imported before this project's body
+      is evaluated, so the switch set below never reaches it — a property has to be true by the time
+      the import is evaluated, and in an SDK-style project the body runs afterwards. Setting the same
+      values here keeps this project at the gate's standard: warnings are errors, style analyzers run
+      in the build, and `dotnet format` has something to verify against.
+    -->
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+
+    <!--
+      IDE0005 (unnecessary using) cannot run on a build without this, and the repository's strict block
+      turns it into a warning. The XML file itself is unwanted output, so nothing reads it; every public
+      type here is documented anyway.
+    -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+    <!-- CA1031 as the repository sets it: a catch-all is allowed when it logs, never silently. -->
+    <NoWarn>$(NoWarn);CA1031</NoWarn>
+
+    <!--
+      Dalamud's managed ImGui binding plus the cimgui native library it P/Invokes. The path is
+      overridable because it is a per-machine install location: `dotnet build -p:DalamudHooksDir=...`
+      is enough to build against a different XIVLauncher install.
+    -->
+    <DalamudHooksDir Condition="'$(DalamudHooksDir)' == '' and '$(DALAMUD_HOME)' != ''">$(DALAMUD_HOME)</DalamudHooksDir>
+    <DalamudHooksDir Condition="'$(DalamudHooksDir)' == ''">$(APPDATA)\XIVLauncher\addon\Hooks\dev</DalamudHooksDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The contract the previews assemblies implement. Project-referenced so the renderer and the
+         previews share ONE Preview.Contract.dll: two copies would make every screen undiscoverable. -->
+    <ProjectReference Include="..\Preview.Contract\Preview.Contract.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Dalamud.Bindings.ImGui">
+      <HintPath>$(DalamudHooksDir)\Dalamud.Bindings.ImGui.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+
+    <!-- Copied next to the exe so the binding's P/Invoke finds cimgui.dll without a PATH change. -->
+    <None Include="$(DalamudHooksDir)\cimgui.dll"
+          Condition="Exists('$(DalamudHooksDir)\cimgui.dll')"
+          Link="cimgui.dll"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!--
+    A missing binding would otherwise surface as "type or namespace 'ImGui' could not be found" plus
+    an MSB3245 per reference, which reads like a code fault. Name the real cause and the fix instead.
+  -->
+  <Target Name="CheckDalamudBindings" BeforeTargets="ResolveAssemblyReferences"
+          Condition="!Exists('$(DalamudHooksDir)\Dalamud.Bindings.ImGui.dll')">
+    <Error Text="Dalamud.Bindings.ImGui.dll was not found in '$(DalamudHooksDir)'. Install XIVLauncher/Dalamud, or pass -p:DalamudHooksDir=&lt;path to the Hooks\dev folder&gt;." />
+  </Target>
+
+</Project>

@@ -11,7 +11,7 @@ on:
     paths:
       - "scripts/**"
       - "templates/**"
-      - "dotnet-tools.json"
+      - "tools/preview/**"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
 
@@ -42,8 +42,14 @@ jobs:
           }
           "DALAMUD_HOME=$dest" | Out-File -Append -FilePath $env:GITHUB_ENV -Encoding utf8
 
-      - name: Restore the preview tool
-        run: dotnet tool restore
+      # The one-command scaffold is the path every new plugin takes, so it is exercised on a clean
+      # runner rather than trusted on the strength of one hand-run. The probe is removed afterwards
+      # so it is neither gated twice nor packaged.
+      - name: Prove the scaffold command works
+        shell: pwsh
+        run: |
+          ./scripts/new-plugin.ps1 -Name ScaffoldProbe -DisplayName "Scaffold Probe" -Punchline "Probe." -Tags "test"
+          Remove-Item -Recurse -Force src/ScaffoldProbe, src/ScaffoldProbe.Tests, src/ScaffoldProbe.Previews
 
       - name: Gate every plugin
         shell: pwsh

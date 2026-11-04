@@ -5,8 +5,6 @@ using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
-using Glasswork;
-using Glasswork.Dalamud;
 using TerritoryCard.Services;
 using TerritoryCard.Windows;
 
@@ -46,9 +44,6 @@ public sealed class Plugin : IDalamudPlugin
 
     public Configuration Configuration { get; }
 
-    /// <summary>One Glasswork host per plugin: it owns the glass layer and the theme.</summary>
-    public GlassworkHost Host { get; }
-
     public readonly WindowSystem WindowSystem = new("TerritoryCard");
 
     private readonly MainWindow mainWindow;
@@ -58,13 +53,6 @@ public sealed class Plugin : IDalamudPlugin
     {
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         Configuration.Migrate();
-
-        Host = new GlassworkHost(PluginInterface, Log);
-
-        // One assignment restyles every widget, surface and pane. Other families: Neutral,
-        // Liquid, Minimal, HighContrast, Retro, Classic, Clear Blue/Grey/Green/Pink, Aurora,
-        // Catppuccin, Nord - each also exists in a Light variant.
-        Host.Look = Look.Eorzea();
 
         mainWindow = new MainWindow(this);
         configWindow = new ConfigWindow(this);
@@ -112,10 +100,6 @@ public sealed class Plugin : IDalamudPlugin
 
         WindowSystem.RemoveAllWindows();
         CommandManager.RemoveHandler(CommandName);
-
-        // Last, and only after Draw is unsubscribed: a glass callback recorded after the
-        // layer is gone faults the client.
-        Host.Dispose();
     }
 
     public void ToggleConfigUi() => configWindow.Toggle();
@@ -123,15 +107,13 @@ public sealed class Plugin : IDalamudPlugin
     public void ToggleMainUi() => mainWindow.Toggle();
 
     /// <summary>
-    /// BeginFrame first, EndFrame last, around every window. BeginFrame releases the previous
-    /// frame's captures and picks up the device, the UI scale and the reduced-motion setting.
+    /// Draws every window once per frame. The deferred auto-open is applied first, so a card
+    /// requested on login is drawn on the frame it appears.
     /// </summary>
     private void OnDraw()
     {
-        Host.BeginFrame();
         OpenCardIfRequested();
         WindowSystem.Draw();
-        Host.EndFrame();
     }
 
     /// <summary>

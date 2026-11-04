@@ -83,8 +83,8 @@ foreach ($plugin in $plugins)
 
     # The zip is always rewritten once, for two reasons that must not depend on an icon existing:
     # the installed-plugin list reads the manifest INSIDE the zip, so IconUrl has to be in there or
-    # the icon vanishes once installed; and the plugin ships Glasswork's MIT assemblies inside that
-    # zip, so the notice has to travel with the binaries or the distribution is not licensed.
+    # the icon vanishes once installed; and the licence files have to travel with the binaries - a
+    # plugin that bundles anything third-party is not licensed without its notice.
     $legal = @(
         Join-Path $root "LICENSE"
         Join-Path $root "THIRD-PARTY-NOTICES.md"

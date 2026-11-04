@@ -5,8 +5,6 @@ using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
-using Glasswork;
-using Glasswork.Dalamud;
 using Sprintwatch.Services;
 using Sprintwatch.Windows;
 
@@ -36,9 +34,6 @@ public sealed class Plugin : IDalamudPlugin
 
     public Configuration Configuration { get; }
 
-    /// <summary>One Glasswork host per plugin: it owns the glass layer and the theme.</summary>
-    public GlassworkHost Host { get; }
-
     public readonly WindowSystem WindowSystem = new("Sprintwatch");
 
     /// <summary>
@@ -66,13 +61,6 @@ public sealed class Plugin : IDalamudPlugin
         Timer = new SessionStopwatch(
             () => Stopwatch.GetElapsedTime(monotonicOrigin),
             () => DateTimeOffset.UtcNow);
-
-        Host = new GlassworkHost(PluginInterface, Log);
-
-        // One assignment restyles every widget, surface and pane. Other families: Neutral,
-        // Liquid, Minimal, HighContrast, Retro, Classic, Clear Blue/Grey/Green/Pink, Aurora,
-        // Catppuccin, Nord - each also exists in a Light variant.
-        Host.Look = Look.Eorzea();
 
         mainWindow = new MainWindow(this);
         configWindow = new ConfigWindow(this);
@@ -112,10 +100,6 @@ public sealed class Plugin : IDalamudPlugin
 
         WindowSystem.RemoveAllWindows();
         CommandManager.RemoveHandler(CommandName);
-
-        // Last, and only after Draw is unsubscribed: a glass callback recorded after the
-        // layer is gone faults the client.
-        Host.Dispose();
     }
 
     public void ToggleConfigUi() => configWindow.Toggle();
@@ -123,18 +107,14 @@ public sealed class Plugin : IDalamudPlugin
     public void ToggleMainUi() => mainWindow.Toggle();
 
     /// <summary>
-    /// BeginFrame first, EndFrame last, around every window. BeginFrame releases the previous
-    /// frame's captures and picks up the device, the UI scale and the reduced-motion setting.
+    /// Draws every window once per frame.
     /// </summary>
     /// <remarks>
-    /// EndFrame is in a finally on purpose: if a window throws, the glass frame this opened must
-    /// still be closed (N11). Logging happens on the transition only - this path runs sixty times a
-    /// second, so a per-frame Error or Debug line becomes log spam.
+    /// Logging happens on the transition only - this path runs sixty times a second, so a per-frame
+    /// Error or Debug line becomes log spam.
     /// </remarks>
     private void OnDraw()
     {
-        Host.BeginFrame();
-
         try
         {
             WindowSystem.Draw();
@@ -153,10 +133,6 @@ public sealed class Plugin : IDalamudPlugin
                 loggedDrawFailure = true;
             }
         }
-        finally
-        {
-            Host.EndFrame();
-        }
     }
 
     /// <summary>
@@ -165,7 +141,7 @@ public sealed class Plugin : IDalamudPlugin
     /// <remarks>
     /// <c>Window.OnOpen</c> and <c>OnClose</c> are invoked from <c>WindowSystem.Draw</c>, outside the
     /// guard around <c>Window.Draw</c>, so an exception during a save there aborts the whole draw
-    /// pass and skips <c>Host.EndFrame</c>.
+    /// pass.
     /// </remarks>
     internal static void SaveConfigSafe(Configuration configuration)
     {

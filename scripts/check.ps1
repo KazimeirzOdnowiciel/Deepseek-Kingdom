@@ -60,9 +60,30 @@ else {
 }
 
 if (-not $SkipFormat) {
-    Write-Host "[3/4] format (scoped to this project only - never run repo-wide)"
-    & dotnet format $plugin --verify-no-changes
-    $summary.format = if ($LASTEXITCODE -eq 0) { 'clean' } else { 'dirty' }
+    Write-Host "[3/4] format (scoped to this plugin's projects - never run repo-wide)"
+
+    # Every project the plugin ships is checked, not only src/<Name>: the tests and previews projects
+    # drifted once (an unnecessary using in a test file) precisely because the gate never looked at
+    # them. Each project is formatted on its own so a finding names the file that needs it.
+    $formatTargets = @($plugin)
+
+    foreach ($sibling in @($tests, $previews)) {
+        if (Test-Path $sibling) {
+            $formatTargets += $sibling
+        }
+    }
+
+    $formatClean = $true
+
+    foreach ($target in $formatTargets) {
+        & dotnet format $target --verify-no-changes
+
+        if ($LASTEXITCODE -ne 0) {
+            $formatClean = $false
+        }
+    }
+
+    $summary.format = if ($formatClean) { 'clean' } else { 'dirty' }
 }
 
 if ($SkipPreviews) {
@@ -77,7 +98,7 @@ elseif (-not (Test-Path $goldens)) {
     $summary.previews = 'missing-goldens'
 }
 else {
-    Write-Host "[4/4] previews $Name.Previews against goldens (WARP, software rasterizer)"
+    Write-Host "[4/4] previews $Name.Previews against goldens (off-screen ImGui, software rasterizer)"
 
     $built = $true
     & dotnet build $previews -c Release -v q --nologo
@@ -91,27 +112,25 @@ else {
     }
     else {
         $out = Join-Path $root "artifacts/previews/$Name"
-        $toolArgs = @('--assembly', $dll, '--compare', $goldens, '--out', $out, '--warp')
+        $hostProject = Join-Path $root "tools/preview/PreviewHost/PreviewHost.csproj"
+        New-Item -ItemType Directory -Force -Path $out | Out-Null
 
-        # The repository pins the tool in dotnet-tools.json, so CI gets it from `dotnet tool
-        # restore`. Where a local manifest restore is refused, the global install is used instead.
-        $globalTool = Join-Path $env:USERPROFILE '.dotnet/tools/glasswork-preview.exe'
-        if (Test-Path $globalTool) {
-            & $globalTool @toolArgs
-        }
-        else {
-            & dotnet glasswork-preview @toolArgs
-        }
+        # The renderer is this repository's own: it drives Dalamud's ImGui binding off-screen and
+        # rasterises the draw data in software, so the gate needs no GPU, no tool install and no
+        # game. `dotnet run` builds it on demand; it shares Preview.Contract with the previews
+        # project it is handed.
+        & dotnet run --project $hostProject -c Release --nologo -- `
+            --assembly $dll --compare $goldens --out $out
 
         $summary.previews = if ($LASTEXITCODE -eq 0) { 'passed' } else { 'mismatch' }
 
         if ($summary.previews -ne 'passed') {
             Write-Host ""
-            Write-Host "Preview mismatch. The red pixels in $out/*.diff.png are what moved."
+            Write-Host "Preview mismatch. The render is $out/<screen>.png; open it beside the golden."
             Write-Host "If the change was intended, re-render and commit the new goldens:"
             Write-Host "  powershell -NoProfile -ExecutionPolicy Bypass -File scripts/render-goldens.ps1 -Name $Name"
-            Write-Host "Two other causes: the tool is missing (dotnet tool restore), or a Dalamud"
-            Write-Host "update shifted cimgui and every pixel moved at once."
+            Write-Host "Two other causes: a Dalamud update shifted cimgui and every pixel moved at once,"
+            Write-Host "or the sample data in the preview is no longer fixed."
         }
     }
 }

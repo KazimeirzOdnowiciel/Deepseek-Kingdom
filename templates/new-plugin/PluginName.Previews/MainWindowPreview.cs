@@ -1,8 +1,7 @@
-using System;
 using System.Numerics;
-using Glasswork;
-using Glasswork.Backend.Preview;
+using PluginName.UI;
 using PluginName.Views;
+using Preview.Contract;
 
 namespace PluginName.Previews;
 
@@ -35,10 +34,10 @@ public sealed class MainWindowPreview : IPreviewScreen
     /// </summary>
     public Vector2 WindowSize => new(460f, 480f);
 
-    /// <summary>The Look the plugin sets on its host, so the golden shows what users see.</summary>
-    public Look Look { get; } = Look.Eorzea();
-
-    public ReadOnlySpan<PreviewInput> Script => [];
-
-    public void Draw() => view.Draw(state);
+    public void Draw()
+    {
+        Kit.PushTheme(22f);
+        view.Draw(state);
+        Kit.PopTheme();
+    }
 }

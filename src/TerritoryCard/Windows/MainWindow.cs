@@ -3,17 +3,15 @@ using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
-using Glasswork.Backend;
 using Lumina.Excel.Sheets;
 using TerritoryCard.Services;
+using TerritoryCard.UI;
 using TerritoryCard.Views;
 
 namespace TerritoryCard.Windows;
 
-public sealed class MainWindow : Window, IDisposable
+public sealed class MainWindow : KitWindow, IDisposable
 {
-    private const float Radius = 22f;
-
     private readonly Plugin plugin;
     private readonly MainView view = new();
     private readonly MainViewState state = new();
@@ -28,16 +26,15 @@ public sealed class MainWindow : Window, IDisposable
     private bool clockUses24Hour;
     private bool territoryDirty = true;
     private bool loggedFailure;
-    private bool loggedDrawFailure;
     private bool loggedSaveFailure;
 
     /// <summary>
-    /// <c>NoBackground</c> stops ImGui painting its own fill: the glass is the background.
     /// The <c>###</c> suffix is the stable ImGui id, so renaming the visible title never
-    /// resets a user's window position.
+    /// resets a user's window position (N6). The window is background-free because the kit
+    /// paints the pane behind it.
     /// </summary>
     public MainWindow(Plugin plugin)
-        : base("Territory Card###TerritoryCardMain", ImGuiWindowFlags.NoBackground)
+        : base("Territory Card###TerritoryCardMain", 22f)
     {
         SizeConstraints = new WindowSizeConstraints
         {
@@ -59,18 +56,7 @@ public sealed class MainWindow : Window, IDisposable
     {
     }
 
-    public override void PreDraw()
-    {
-        // The glass follows this rounding; it is in logical units and scales with the UI.
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Radius * plugin.Host.Scale);
-        base.PreDraw();
-    }
 
-    public override void PostDraw()
-    {
-        ImGui.PopStyleVar();
-        base.PostDraw();
-    }
 
     public override void OnOpen()
     {
@@ -125,28 +111,6 @@ public sealed class MainWindow : Window, IDisposable
     /// Draw is called every frame from Dalamud's UI thread. An exception that escapes it can
     /// take the whole plugin UI down, so the body is isolated and the failure logged.
     /// </summary>
-    public override void Draw()
-    {
-        try
-        {
-            DrawBody();
-            loggedDrawFailure = false;
-        }
-        catch (Exception ex)
-        {
-            // Log the transition into failure at Error and later frames at Debug: a Draw that throws
-            // every frame must not write sixty stack traces a second during a duty (N4).
-            if (loggedDrawFailure)
-            {
-                Plugin.Log.Debug(ex, "MainWindow.Draw is still failing.");
-            }
-            else
-            {
-                loggedDrawFailure = true;
-                Plugin.Log.Error(ex, "MainWindow.Draw failed.");
-            }
-        }
-    }
 
     /// <summary>
     /// Drops the cached name so the next sample re-reads the sheet. Called from the
@@ -183,14 +147,14 @@ public sealed class MainWindow : Window, IDisposable
     /// what the view reported. The view never reads the config or a service, which is what makes
     /// it previewable.
     /// </summary>
-    private void DrawBody()
+    protected override void DrawBody()
     {
         var config = plugin.Configuration;
 
         // Records one glass callback that refracts whatever is behind the window - the game
         // and other plugins' windows included. Falls back to a flat fill when the device is
         // not ready or the GPU budget is spent, and never throws.
-        plugin.Host.DrawWindowBackground(Radius, 0.5f, plugin.Host.Look.IsLight);
+        PaintPane();
 
         state.CopyRequested = false;
         state.SettingsRequested = false;
@@ -217,6 +181,8 @@ public sealed class MainWindow : Window, IDisposable
         {
             plugin.ToggleConfigUi();
         }
+
+        FlushToasts();
     }
 
     /// <summary>
@@ -329,10 +295,10 @@ public sealed class MainWindow : Window, IDisposable
         catch (Exception ex)
         {
             Plugin.Log.Debug(ex, "Could not copy the Eorzea time to the clipboard.");
-            Gw.Toast("Could not copy the clock", ToastKind.Error);
+            Kit.Toast("Could not copy the clock", ToastKind.Error);
             return;
         }
 
-        Gw.Toast($"Copied ET {text}", ToastKind.Success);
+        Kit.Toast($"Copied ET {text}", ToastKind.Success);
     }
 }

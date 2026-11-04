@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+
+    <!-- Opts into the repository's strict settings (warnings-as-errors, code style). -->
+    <StrictConventions>true</StrictConventions>
+  </PropertyGroup>
+
+</Project>

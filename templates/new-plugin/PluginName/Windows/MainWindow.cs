@@ -1,33 +1,27 @@
 using System;
 using System.Linq;
 using System.Numerics;
-using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
-using Glasswork.Backend;
 using Lumina.Excel.Sheets;
+using PluginName.UI;
 using PluginName.Views;
 
 namespace PluginName.Windows;
 
-public sealed class MainWindow : Window, IDisposable
+public sealed class MainWindow : KitWindow, IDisposable
 {
-    private const float Radius = 22f;
-
     private readonly Plugin plugin;
     private readonly MainView view = new();
     private readonly MainViewState state = new();
     private readonly string configPath;
 
-    /// <summary>Set once a draw has failed, so the failure is logged on the transition (N4).</summary>
-    private bool loggedDrawFailure;
-
     /// <summary>
-    /// <c>NoBackground</c> stops ImGui painting its own fill: the glass is the background.
     /// The <c>###</c> suffix is the stable ImGui id, so renaming the visible title never
-    /// resets a user's window position.
+    /// resets a user's window position (N6). The window is background-free because the kit
+    /// paints the pane behind it.
     /// </summary>
     public MainWindow(Plugin plugin)
-        : base("Plugin Name###PluginNameMain", ImGuiWindowFlags.NoBackground)
+        : base("Plugin Name###PluginNameMain", 22f)
     {
         SizeConstraints = new WindowSizeConstraints
         {
@@ -42,19 +36,6 @@ public sealed class MainWindow : Window, IDisposable
 
     public void Dispose()
     {
-    }
-
-    public override void PreDraw()
-    {
-        // The glass follows this rounding; it is in logical units and scales with the UI.
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Radius * plugin.Host.Scale);
-        base.PreDraw();
-    }
-
-    public override void PostDraw()
-    {
-        ImGui.PopStyleVar();
-        base.PostDraw();
     }
 
     public override void OnOpen()
@@ -72,47 +53,15 @@ public sealed class MainWindow : Window, IDisposable
     }
 
     /// <summary>
-    /// Draw is called every frame from Dalamud's UI thread. An exception that escapes it can
-    /// take the whole plugin UI down, so the body is isolated and the failure logged.
-    /// </summary>
-    public override void Draw()
-    {
-        try
-        {
-            DrawBody();
-
-            if (loggedDrawFailure)
-            {
-                Plugin.Log.Debug("MainWindow.Draw recovered.");
-                loggedDrawFailure = false;
-            }
-        }
-        catch (Exception ex)
-        {
-            // While a failure persists this runs every frame, and the catch also swallows the
-            // exception, so Plugin.OnDraw's transition guard never sees it. The flag has to live
-            // here or this is a 60 Hz Error stream (N4).
-            if (!loggedDrawFailure)
-            {
-                Plugin.Log.Error(ex, "MainWindow.Draw failed.");
-                loggedDrawFailure = true;
-            }
-        }
-    }
-
-    /// <summary>
     /// Gathers the game's state into <see cref="MainViewState"/>, draws the view, then applies
     /// what the view reported. The view never reads the config or a service, which is what makes
-    /// it previewable.
+    /// it previewable (T7).
     /// </summary>
-    private void DrawBody()
+    protected override void DrawBody()
     {
-        var config = plugin.Configuration;
+        PaintPane();
 
-        // Records one glass callback that refracts whatever is behind the window - the game
-        // and other plugins' windows included. Falls back to a flat fill when the device is
-        // not ready or the GPU budget is spent, and never throws.
-        plugin.Host.DrawWindowBackground(Radius, 0.5f, plugin.Host.Look.IsLight);
+        var config = plugin.Configuration;
 
         state.LoggedIn = Plugin.ClientState.IsLoggedIn;
         state.Enabled = config.Enabled;
@@ -146,6 +95,8 @@ public sealed class MainWindow : Window, IDisposable
         {
             ProbeItemSheet();
         }
+
+        FlushToasts();
     }
 
     /// <summary>
@@ -158,12 +109,12 @@ public sealed class MainWindow : Window, IDisposable
         {
             var rows = Plugin.Data.GetExcelSheet<Item>().Count();
             Plugin.ChatGui.Print($"[{Plugin.DisplayName}] Item sheet: {rows} rows.");
-            Gw.Toast("Item sheet read"u8, ToastKind.Success);
+            Kit.Toast("Item sheet read", ToastKind.Success);
         }
         catch (Exception ex)
         {
             Plugin.Log.Error(ex, "Item sheet probe failed.");
-            Gw.Toast("Item sheet read failed - see the log"u8, ToastKind.Error);
+            Kit.Toast("Item sheet read failed - see the log", ToastKind.Error);
         }
     }
 }

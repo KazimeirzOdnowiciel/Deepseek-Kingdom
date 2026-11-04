@@ -13,49 +13,27 @@ copied is not redistributed and does not belong here — see the last section.
 
 ## Redistributed
 
-### Glasswork (Glasswork, Glasswork.Backend, Glasswork.Glass, Glasswork.Dalamud)
+**Nothing.** A plugin built from this repository ships its own assembly, its icon and the two licence
+files — no third-party assemblies are copied into the zip. That is deliberate: the UI is drawn with
+Dalamud's own ImGui binding through a small in-repo widget kit (`UI/`), so there is no UI package to
+bundle, and the only native code involved is Dalamud's, which is never redistributed.
 
-https://github.com/XeldarAlz/FFXIV-Glasswork — MIT
-
-```
-MIT License
-
-Copyright (c) 2026 XeldarAlz and the Glasswork contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+If a plugin ever bundles a third-party assembly, its notice and licence text belong here **before**
+the change ships: `build.ps1` embeds this file in every package.
 
 ## Referenced, not redistributed
 
 These are resolved at run time from the Dalamud installation on the player's machine, and the build
-keeps them out of the package on purpose (`Private="false"` on the `TerraFX.Interop.Windows`
-`Reference`; Dalamud's own SDK does the same for its assemblies). Shipping them again would be both a
-licensing problem and a version conflict with whichever Dalamud the player runs.
+keeps them out of the package on purpose (Dalamud.NET.Sdk references them with `Private="false"`).
+Shipping them again would be both a licensing problem and a version conflict with whichever Dalamud
+the player runs.
 
 - **Dalamud** and **Dalamud.Bindings.ImGui** — © goatcorp and the Dalamud contributors.
-- **TerraFX.Interop.Windows** — © TerraFX contributors. The glass renderer compiles against Dalamud's
-  copy.
 - **Dalamud's ImGui bindings, generated runtime and the native `cimgui`** — copyleft, and not this
   repository's to redistribute.
 - **Lumina** and **Lumina.Excel** — © goatcorp. Game data is read through `IDataManager` from the
   player's own client.
 
-`Glasswork.Preview` (the headless renderer used by the gate) is a build-time tool, pinned in
-`dotnet-tools.json`. It is not shipped inside a plugin and therefore needs no notice there, but the
-same MIT terms cover it.
+`tools/preview/PreviewHost` (the golden renderer used by the gate) is build-time code in this
+repository. It loads the same `Dalamud.Bindings.ImGui` and `cimgui` the developer's Dalamud install
+provides; neither is copied into a plugin or into the tool's output.

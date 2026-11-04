@@ -1,5 +1,4 @@
-using Glasswork;
-using Glasswork.Backend;
+using TerritoryCard.UI;
 
 namespace TerritoryCard.Views;
 
@@ -11,60 +10,60 @@ namespace TerritoryCard.Views;
 /// data, so anything time- or machine-dependent would make the golden unstable. The window formats
 /// the clock and passes the finished string in, and that same string is what the clipboard gets.
 ///
-/// The body sits in a <c>Gw.BeginCard()</c> panel rather than straight on the window, which is what
+/// The body sits in a <c>Kit.BeginCard()</c> panel rather than straight on the window, which is what
 /// makes it readable both over the glass in game and over the preview's backdrop stand-in.
 /// </remarks>
 internal sealed class MainView
 {
     public void Draw(MainViewState state)
     {
-        if (Gw.BeginCard())
+        if (Kit.BeginCard())
         {
-            Gw.Heading("Territory Card"u8);
+            Kit.Heading("Territory Card");
 
-            if (Gw.BeginSection("Location"u8))
+            if (Kit.BeginSection("Location"))
             {
-                Gw.BeginRow("Territory"u8);
+                Kit.BeginRow("Territory");
 
                 // Logged out, the row drops to the dimmed footnote role so "Not logged in" reads
                 // as a status rather than as the name of a place.
-                Gw.Text(state.TerritoryName, state.LoggedIn ? TextRole.Title2 : TextRole.Footnote);
+                Kit.Text(state.TerritoryName, state.LoggedIn ? TextRole.Title2 : TextRole.Footnote);
 
-                Gw.EndRow();
+                Kit.EndRow();
             }
 
-            Gw.EndSection();
+            Kit.EndSection();
 
-            if (Gw.BeginSection("Eorzea time"u8, "One Eorzea day is 70 real minutes."u8))
+            if (Kit.BeginSection("Eorzea time", "One Eorzea day is 70 real minutes."))
             {
-                Gw.BeginRow("Local ET"u8);
-                Gw.Text(state.ClockText, TextRole.Mono);
-                Gw.EndRow();
+                Kit.BeginRow("Local ET");
+                Kit.Text(state.ClockText, TextRole.Mono);
+                Kit.EndRow();
             }
 
-            Gw.EndSection();
+            Kit.EndSection();
 
-            if (Gw.BeginSection("Actions"u8))
+            if (Kit.BeginSection("Actions"))
             {
-                if (Gw.Button("Copy ET"u8, ButtonStyle.Prominent))
+                if (Kit.Button("Copy ET", ButtonStyle.Prominent))
                 {
                     state.CopyRequested = true;
                 }
 
-                if (Gw.Button("Settings"u8))
+                if (Kit.Button("Settings"))
                 {
                     state.SettingsRequested = true;
                 }
             }
 
-            Gw.EndSection();
+            Kit.EndSection();
 
             if (!state.LoggedIn)
             {
-                Gw.Text("The clock keeps running while you are logged out."u8, TextRole.Footnote);
+                Kit.Text("The clock keeps running while you are logged out.", TextRole.Footnote);
             }
         }
 
-        Gw.EndCard();
+        Kit.EndCard();
     }
 }

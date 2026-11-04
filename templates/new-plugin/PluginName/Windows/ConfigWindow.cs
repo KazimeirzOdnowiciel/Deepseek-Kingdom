@@ -2,21 +2,16 @@ using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
-using Glasswork.Backend;
+using PluginName.UI;
 
 namespace PluginName.Windows;
 
-public sealed class ConfigWindow : Window, IDisposable
+public sealed class ConfigWindow : KitWindow, IDisposable
 {
-    private const float Radius = 20f;
-
     private readonly Plugin plugin;
 
-    /// <summary>Set once a draw has failed, so the failure is logged on the transition (N4).</summary>
-    private bool loggedDrawFailure;
-
     public ConfigWindow(Plugin plugin)
-        : base("Plugin Name Settings###PluginNameConfig", ImGuiWindowFlags.NoBackground)
+        : base("Plugin Name Settings###PluginNameConfig", 20f)
     {
         SizeConstraints = new WindowSizeConstraints
         {
@@ -31,97 +26,67 @@ public sealed class ConfigWindow : Window, IDisposable
     {
     }
 
-    public override void PreDraw()
-    {
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Radius * plugin.Host.Scale);
-        base.PreDraw();
-    }
-
-    public override void PostDraw()
-    {
-        ImGui.PopStyleVar();
-        base.PostDraw();
-    }
-
-    public override void Draw()
-    {
-        try
-        {
-            DrawBody();
-
-            if (loggedDrawFailure)
-            {
-                Plugin.Log.Debug("ConfigWindow.Draw recovered.");
-                loggedDrawFailure = false;
-            }
-        }
-        catch (Exception ex)
-        {
-            // Same reason as MainWindow: a per-frame catch, so log on the transition only (N4).
-            if (!loggedDrawFailure)
-            {
-                Plugin.Log.Error(ex, "ConfigWindow.Draw failed.");
-                loggedDrawFailure = true;
-            }
-        }
-    }
-
     /// <summary>
     /// Configuration mutates in place and saves once at the end of the frame, so a slider
     /// drag does not write the config file sixty times a second.
     /// </summary>
-    private void DrawBody()
+    protected override void DrawBody()
     {
-        plugin.Host.DrawWindowBackground(Radius, 0.5f, plugin.Host.Look.IsLight);
+        PaintPane();
 
         var config = plugin.Configuration;
         var changed = false;
 
-        if (Gw.BeginSection("Audio"u8, "Applies to alert sounds only."u8))
+        if (Kit.BeginSection("Audio", "Applies to alert sounds only."))
         {
-            Gw.BeginRow("Volume"u8);
-            ImGui.SetNextItemWidth(170f * Frame.Scale);
-            var volume = config.Volume;
-            if (Gw.Slider(ref volume, 0f, 1f, "##volume"u8, 0.01f, "0%"))
+            Kit.BeginRow("Volume");
+            ImGui.SetNextItemWidth(170f * Kit.Scale);
+
+            // Percent on screen, fraction on disk: ImGui prints the value it is handed, so a 0..1
+            // slider formatted "%.0f%%" can only read 0% or 1% (N5 keeps the field as it is).
+            var volumePercent = config.Volume * 100f;
+            if (Kit.Slider(ref volumePercent, 0f, 100f, "##volume", 1f, "%.0f%%"))
             {
-                config.Volume = volume;
+                config.Volume = volumePercent / 100f;
                 changed = true;
             }
 
-            Gw.EndRow();
+            Kit.EndRow();
 
-            Gw.BeginRow("Minimum gap"u8, "Milliseconds between alerts."u8);
-            ImGui.SetNextItemWidth(170f * Frame.Scale);
+            Kit.BeginRow("Minimum gap", "Milliseconds between alerts.");
+            ImGui.SetNextItemWidth(170f * Kit.Scale);
             var gap = config.MinimumGapMs;
-            if (Gw.Slider(ref gap, 0, 10_000, "##gap"u8, 50, "%d ms"))
+            if (Kit.Slider(ref gap, 0, 10_000, "##gap", 50, "%d ms"))
             {
                 config.MinimumGapMs = gap;
                 changed = true;
             }
 
-            Gw.EndRow();
+            Kit.EndRow();
         }
 
-        Gw.EndSection();
+        Kit.EndSection();
 
-        if (Gw.BeginSection("Behaviour"u8))
+        if (Kit.BeginSection("Behaviour"))
         {
-            Gw.BeginRow("Enabled"u8, "Turning this off silences every trigger."u8);
+            Kit.BeginRow("Enabled", "Turning this off silences every trigger.");
             var enabled = config.Enabled;
-            if (Gw.Toggle(ref enabled, "##enabled"u8))
+            if (Kit.Toggle(ref enabled, "##enabled"))
             {
                 config.Enabled = enabled;
                 changed = true;
             }
 
-            Gw.EndRow();
+            Kit.EndRow();
         }
 
-        Gw.EndSection();
+        Kit.EndSection();
 
         if (changed)
         {
             config.Save();
         }
+
+        FlushToasts();
     }
 }

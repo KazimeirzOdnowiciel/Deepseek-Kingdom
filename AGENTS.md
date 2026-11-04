@@ -17,7 +17,9 @@ into the plugin), renames every template token, re-renders the golden and runs t
 `-DisplayName "Foo Bar" -Punchline ... -Description ... -Tags ...` when you already know the manifest
 text. It never edits `build.ps1` and never commits.
 
-Load skill `dalamud-new-plugin` for the pipeline, and `glasswork-ui` for any UI.
+Load skill `dalamud-new-plugin` for the pipeline. For UI, the template's `UI/` kit (`Kit`, `KitTheme`,
+`KitWindow`) is the starting point — these plugins carry no UI package. `glasswork-ui` does not apply here;
+it covers `PluginRepo`'s Mountbook and SlotYield, which are not being ported (owner's decision, 2026-11-04).
 
 ## Gate
 
@@ -34,7 +36,8 @@ Manual equivalent, in this order:
 dotnet build "src/<Name>/<Name>.csproj" -c Release
 dotnet run --project "src/<Name>.Tests/<Name>.Tests.csproj" --no-build
 dotnet format "src/<Name>/<Name>.csproj" --verify-no-changes
-glasswork-preview --assembly "src/<Name>.Previews/bin/Release/<Name>.Previews.dll" --compare "src/<Name>.Previews/goldens" --out "artifacts/previews/<Name>" --warp
+dotnet run --project "tools/preview/PreviewHost/PreviewHost.csproj" -c Release -- `
+    --assembly "src/<Name>.Previews/bin/Release/<Name>.Previews.dll" --compare "src/<Name>.Previews/goldens" --out "artifacts/previews/<Name>"
 ```
 
 - Use `dotnet run`, not `dotnet test` (VSTest cannot open its handle in this sandbox).
@@ -49,7 +52,7 @@ glasswork-preview --assembly "src/<Name>.Previews/bin/Release/<Name>.Previews.dl
 - **T6** A moved golden is intentional only after looking at the image; commit it with the change.
 - **T7** `Views/` draw from their state object only — no services, no `DateTime.Now`, no file reads.
 - **N10** One plugin per folder, tests in a sibling `src/<Name>.Tests/`.
-- **N11** Glasswork host: `BeginFrame` first, `EndFrame` last (in `finally`), dispose last.
+- **N11** Windows derive from `KitWindow` and implement `DrawBody()`, never `Draw()`.
 - Review findings cite a rule id (`N3`, `A2`, `T1`, …). "Looks good" is not a review.
 
 ## Publishing
@@ -62,6 +65,8 @@ glasswork-preview --assembly "src/<Name>.Previews/bin/Release/<Name>.Previews.dl
 
 ## Do not
 
+- Add a UI package. The kit in `UI/` is copied into each plugin and belongs to it; a palette change
+  goes in `KitTheme`, a missing control is a `Kit` helper.
 - Retrofit the nine shipped plugins from `PluginRepo` — they are out of scope here.
 - Edit `dist/` or `repo.json` by hand.
 - Update a golden just to turn the gate green.
