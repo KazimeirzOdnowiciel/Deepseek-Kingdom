@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <Version>0.0.0.1</Version>
+    <Author>KazimeirzOdnowiciel</Author>
+    <Name>Showcase</Name>
+    <Punchline>One line, no trailing period, shows in /xlplugins.</Punchline>
+    <Description>What the plugin does, in two or three sentences.
+
+Second paragraph for the details a user needs before installing: what it reads, what it changes, and whether it does anything on your behalf.</Description>
+    <RepoUrl>https://github.com/KazimeirzOdnowiciel/Deepseek-Kingdom</RepoUrl>
+    <Tags>one;two;three</Tags>
+
+    <!-- Opts this project into warnings-as-errors, code-style enforcement and
+         nullable from Directory.Build.props. Do not remove. -->
+    <StrictConventions>true</StrictConventions>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Lets the previews project draw the internal view classes against a golden image. -->
+    <InternalsVisibleTo Include="Showcase.Previews" />
+  </ItemGroup>
+
+  <!--
+    No UI package: the plugin draws with Dalamud's own ImGui binding through the small kit in
+    UI/. That keeps the zip to this assembly plus the icon, and means an API bump is the only
+    thing that can break the drawing code.
+  -->
+</Project>

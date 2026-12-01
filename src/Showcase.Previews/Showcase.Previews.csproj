@@ -1,0 +1,15 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- The preview assembly must not be packaged as a plugin. -->
+    <Use_DalamudPackager>false</Use_DalamudPackager>
+    <RootNamespace>Showcase.Previews</RootNamespace>
+    <StrictConventions>true</StrictConventions>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The golden harness's contract (see Directory.Build.props). -->
+    <ProjectReference Include="$(PreviewContractProject)" />
+    <ProjectReference Include="..\Showcase\Showcase.csproj" />
+  </ItemGroup>
+</Project>
